@@ -1,7 +1,7 @@
 import { readCare, TEMPERATURES } from './care.js'
 import { getBasketItems, withCatalogData } from './catalogModel.js'
 import { COLOR_GROUPS } from './data.js'
-import { makePlan } from './washPlan.js'
+import { classifyItem, describePlan, makePlan } from './washPlan.js'
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && Boolean(value.trim())
@@ -127,10 +127,11 @@ export function collectWashItems(model, entry) {
     ...model.data,
     basketItemIds: [...model.data.basketItemIds, ...addedIds],
   }) : model
-  if (addedIds.length && next.plan) {
+  if (addedIds.length) {
     const addedSet = new Set(addedIds)
     const additions = makePlan(getBasketItems(next.data).filter(({ id }) => addedSet.has(id)))
-    const usedBatchIds = new Set(next.plan.batches.map(({ id }) => id))
+    const currentPlan = next.plan ?? makePlan([])
+    const usedBatchIds = new Set(currentPlan.batches.map(({ id }) => id))
     const addedBatches = additions.batches.map((batch) => {
       const base = `history:${entry.id}:${batch.id}`
       let id = base
@@ -142,11 +143,53 @@ export function collectWashItems(model, entry) {
     next = {
       ...next,
       plan: {
-        ...next.plan,
-        batches: [...next.plan.batches, ...addedBatches],
-        knownItemIds: [...new Set([...next.plan.knownItemIds, ...additions.knownItemIds])],
+        ...currentPlan,
+        batches: [...currentPlan.batches, ...addedBatches],
+        knownItemIds: [...new Set([...currentPlan.knownItemIds, ...additions.knownItemIds])],
       },
     }
   }
   return { model: next, added: addedIds.length, alreadySelected, missing }
+}
+
+function calculateCollection(model, entryId) {
+  const entry = model.data.history.find(({ id }) => id === entryId)
+  if (!entry) return null
+
+  const catalog = new Map(model.data.items.map((item) => [item.id, item]))
+  const basket = new Set(model.data.basketItemIds)
+  const items = entry.items.map((previous) => {
+    const current = catalog.get(previous.id)
+    if (!current) return { id: previous.id, name: previous.name, status: 'missing' }
+    return {
+      id: current.id,
+      name: current.name,
+      status: basket.has(current.id) ? 'selected' : 'add',
+      care: classifyItem(current),
+    }
+  })
+  const result = collectWashItems(model, entry)
+  const planned = result.model.plan && describePlan(result.model.plan, getBasketItems(result.model.data))
+  const previousBatches = new Set(model.plan?.batches.map(({ id }) => id))
+  const historicalIds = new Set(entry.items.map(({ id }) => id))
+  const batches = (planned?.batches ?? [])
+    .filter((batch) => batch.itemIds.some((id) => historicalIds.has(id)))
+    .map(({ id, colorGroup, mode, temperature, items: batchItems }) => ({
+      id, colorGroup, mode, temperature, fresh: !previousBatches.has(id),
+      items: batchItems.map(({ id: itemId, name }) => ({ id: itemId, name })),
+    }))
+
+  const review = { entryId, entry, items, batches, added: result.added }
+  return { review: { ...review, signature: JSON.stringify(review) }, result }
+}
+
+export function reviewWashCollection(model, entryId) {
+  return calculateCollection(model, entryId)?.review ?? null
+}
+
+export function confirmWashCollection(model, reviewed) {
+  const current = calculateCollection(model, reviewed.entryId)
+  if (!current) return { kind: 'missing' }
+  if (current.review.signature !== reviewed.signature) return { kind: 'changed', review: current.review }
+  return { kind: 'ready', entryId: reviewed.entryId, ...current.result }
 }

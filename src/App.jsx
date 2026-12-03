@@ -9,7 +9,7 @@ import { CompleteWashDialog, WashHistoryDialog, formatLastWash } from './WashHis
 import { careSummary } from './care.js'
 import { deleteCatalogItem, editCatalogItem, getBasketItems, withCatalogData } from './catalogModel.js'
 import { COLOR_GROUPS, DEMO_ITEMS, colorGroupLabel, itemTypeLabel } from './data.js'
-import { collectWashItems, lastWashByItem, prepareBatchCompletion, previewBatch } from './washHistory.js'
+import { confirmWashCollection, lastWashByItem, prepareBatchCompletion, previewBatch, reviewWashCollection } from './washHistory.js'
 import { makePlan, moveItem } from './washPlan.js'
 import classes from './App.module.css'
 
@@ -58,6 +58,7 @@ export default function App({ workspace, onSignOut, sessionNotice, cloud }) {
   const [deleteItemId, setDeleteItemId] = useState(null)
   const [historyOpened, setHistoryOpened] = useState(false)
   const [collectionResult, setCollectionResult] = useState(null)
+  const [collectionReview, setCollectionReview] = useState(null)
   const [confirmation, setConfirmation] = useState(null)
   const [completionStatus, setCompletionStatus] = useState(null)
   const completionReview = useRef(null)
@@ -194,18 +195,40 @@ export default function App({ workspace, onSignOut, sessionNotice, cloud }) {
     setConfirmation(next)
   }
 
-  async function collectFromHistory(entryId) {
-    const result = await transact((current) => {
-      const entry = current.data.history.find(({ id }) => id === entryId)
-      return entry ? collectWashItems(current, entry) : { kind: 'missing' }
-    }, true)
+  function openCollectionReview(entryId) {
+    const review = reviewWashCollection(model, entryId)
+    if (review) {
+      setCollectionResult(null)
+      setCollectionReview(review)
+    }
+  }
+
+  async function confirmCollection() {
+    const reviewed = collectionReview
+    if (!reviewed) return
+
+    const result = await transact((current) => confirmWashCollection(current, reviewed), true)
     if (result.kind === 'busy' || result.kind === 'closed') return
-    if (result.kind === 'error' || result.kind === 'missing') {
-      setCollectionResult({ entryId, error: 'Не удалось подтвердить повторный сбор. Загрузите данные перед повтором.' })
+    if (result.kind === 'changed') {
+      setCollectionReview({
+        ...result.review, message: 'Данные изменились. Проверьте новое сравнение и подтвердите ещё раз.',
+      })
       return
     }
-    const { added, alreadySelected, missing } = result
+    if (result.kind !== 'ready') {
+      setCollectionReview((current) => current && {
+        ...current, message: 'Не удалось подтвердить повторный сбор. Закройте сравнение и загрузите данные.',
+      })
+      return
+    }
+    const { entryId, added, alreadySelected, missing } = result
     setCollectionResult({ entryId, added, alreadySelected, missing })
+    setCollectionReview(null)
+  }
+
+  function closeHistory() {
+    setCollectionReview(null)
+    setHistoryOpened(false)
   }
 
   async function generatePlan() {
@@ -338,7 +361,8 @@ export default function App({ workspace, onSignOut, sessionNotice, cloud }) {
       <CompleteWashDialog busy={busy} confirmation={confirmation} onConfirm={confirmCompletion}
         onCancel={() => closeCompletion()} onAfterClose={restoreCompletionFocus} />
       <WashHistoryDialog opened={historyOpened} records={data.history} result={collectionResult}
-        onCollect={collectFromHistory} onClose={() => setHistoryOpened(false)} />
+        review={collectionReview} busy={busy} onReview={openCollectionReview}
+        onConfirm={confirmCollection} onCancel={() => setCollectionReview(null)} onClose={closeHistory} />
       <DeleteItemDialog item={data.items.find((item) => item.id === deleteItemId)}
         onCancel={cancelDelete} onConfirm={confirmDelete} />
       <MoveItemDialog item={basketItems.find((item) => item.id === moveItemId)} plan={plan}

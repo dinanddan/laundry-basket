@@ -70,11 +70,84 @@ function CollectionResult({ result }) {
   )
 }
 
-export function WashHistoryDialog({ opened, records, result, onCollect, onClose }) {
+const COLLECTION_STATUS = {
+  add: 'Добавится в корзину',
+  selected: 'Уже в корзине',
+  missing: 'Удалена из каталога',
+}
+
+function describeCurrentCare(care, previous, assigned) {
+  if (!care) return null
+  if (care.kind === 'hand') return 'Раньше вещь входила в машинную партию. Сейчас указана ручная стирка.'
+  if (care.kind === 'prohibited') return 'Раньше вещь входила в машинную партию. Сейчас стирка запрещена.'
+  if (care.kind === 'unknown') return 'Уточните уход: ' + care.missing.join(', ') + '.'
+  const mode = careModeLabel(care.mode)
+  const limit = mode + ' · максимум по ярлыку ' + care.maxTemperature + ' °C.'
+  const change = care.mode !== previous.mode ? ' Режим изменился.' : ''
+  return limit + change + (assigned ? '' : ' Партия пока не назначена.')
+}
+
+function CompareParameters({ batch, previous }) {
+  const parts = []
+  if (batch.colorGroup !== previous.colorGroup) parts.push(colorGroupLabel(previous.colorGroup) + ' → ' + colorGroupLabel(batch.colorGroup))
+  if (batch.mode !== previous.mode) parts.push(careModeLabel(previous.mode) + ' → ' + careModeLabel(batch.mode))
+  if (batch.temperature !== previous.temperature) parts.push(previous.temperature + ' → ' + batch.temperature + ' °C')
+  return parts.length ? 'Изменилось: ' + parts.join(' · ') + '.' : 'Режим, температура и цветовая группа совпадают.'
+}
+
+function CollectionReview({ review, onCancel, onConfirm, busy }) {
+  const cancel = useRef(null)
+  useEffect(() => {
+    cancel.current?.focus()
+  }, [review.signature])
+
   return (
-    <Modal opened={opened} onClose={onClose} title="История стирок" size={560}
-      centered closeOnClickOutside={false} closeButtonProps={{ 'aria-label': 'Закрыть историю' }}>
-      {!records.length ? (
+    <Stack gap={16}>
+      <Paper className={classes.entry} withBorder>
+        <Text fw={600}>Прошлая стирка</Text>
+        <Text component="time" dateTime={review.entry.completedAt}>{fullDate.format(new Date(review.entry.completedAt))}</Text>
+        <BatchParameters {...review.entry} count={review.entry.items.length} />
+        <ItemNames items={review.entry.items} />
+      </Paper>
+      <Paper className={classes.entry} withBorder>
+        <Text component="h3" fw={600}>Вещи сейчас</Text>
+        <ul className={classes.itemNames}>
+          {review.items.map((item) => (
+            <li key={item.id}>
+              <Text fw={600}>{item.name}</Text>
+              <Text size="sm">{COLLECTION_STATUS[item.status]}</Text>
+              {item.care && <Text size="sm" c="dimmed">
+                {describeCurrentCare(item.care, review.entry, review.batches.some((batch) => batch.items.some(({ id }) => id === item.id)))}
+              </Text>}
+            </li>
+          ))}
+        </ul>
+      </Paper>
+      <Text component="h3" fw={600}>Машинные партии после подтверждения</Text>
+      {review.batches.length ? review.batches.map((batch) => (
+        <Paper className={classes.entry} key={batch.id} withBorder>
+          <Text fw={600}>{batch.fresh ? 'Новая машинная партия' : 'Существующая партия'}</Text>
+          <BatchParameters {...batch} count={batch.items.length} />
+          <ItemNames items={batch.items} />
+          <Text size="sm"><CompareParameters batch={batch} previous={review.entry} /></Text>
+        </Paper>
+      )) : <Text c="dimmed">Для этих вещей машинных партий нет.</Text>}
+      {review.message && <Alert data-tone="warning" role="alert">{review.message}</Alert>}
+      <Group justify="flex-end">
+        <Button ref={cancel} onClick={onCancel} disabled={busy}>Отмена</Button>
+        <Button variant="filled" disabled={!review.added} loading={busy} onClick={onConfirm}>Добавить в корзину</Button>
+      </Group>
+    </Stack>
+  )
+}
+
+export function WashHistoryDialog({ opened, records, result, review, busy, onReview, onConfirm, onCancel, onClose }) {
+  return (
+    <Modal opened={opened} onClose={review ? onCancel : onClose}
+      title={review ? 'Что изменилось с прошлой стирки?' : 'История стирок'} size={560}
+      centered closeOnClickOutside={false} closeOnEscape={!busy} withCloseButton={!busy}
+      closeButtonProps={{ 'aria-label': review ? 'Закрыть сравнение' : 'Закрыть историю' }}>
+      {review ? <CollectionReview review={review} busy={busy} onCancel={onCancel} onConfirm={onConfirm} /> : !records.length ? (
         <Paper className={classes.entry} withBorder>
           <Text fw={600}>История пока пуста</Text>
           <Text c="dimmed" size="sm">Завершите машинную партию в плане стирки, чтобы появилась первая запись.</Text>
@@ -87,7 +160,7 @@ export function WashHistoryDialog({ opened, records, result, onCollect, onClose 
                 <Text component="time" dateTime={entry.completedAt} fw={600}>{fullDate.format(new Date(entry.completedAt))}</Text>
                 <BatchParameters {...entry} count={entry.items.length} />
                 <ItemNames items={entry.items} />
-                <Button onClick={() => onCollect(entry.id)}>Собрать снова</Button>
+                <Button onClick={() => onReview(entry.id)}>Собрать снова</Button>
                 {result?.entryId === entry.id && <CollectionResult result={result} />}
               </Paper>
             </li>
