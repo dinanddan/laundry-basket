@@ -99,12 +99,12 @@ function MoveItemForm({ item, plan, onMove, onClose }) {
   const targetRef = useRef(null)
   const source = plan.batches.find((batch) => batch.itemIds.includes(item.id))
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
-    const message = onMove(item.id, target)
+    const message = await onMove(item.id, target)
     if (message) {
       setError(message)
-      targetRef.current.focus()
+      targetRef.current?.focus()
     }
   }
 

@@ -7,11 +7,11 @@ function emptyData() {
   return { schemaVersion: 1, items: [], basketItemIds: [], history: [] }
 }
 
-function demoData() {
+export function demoData() {
   return { ...emptyData(), items: DEMO_ITEMS.map((item) => ({ ...item })) }
 }
 
-function isValidData(data) {
+export function isValidData(data) {
   if (
     !data ||
     data.schemaVersion !== 1 ||

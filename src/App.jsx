@@ -3,44 +3,15 @@ import { ActionIcon, Alert, Button, Card, Container, Group, Paper, Text, Title, 
 import AddItemDialog from './AddItemDialog.jsx'
 import { EditItemDialog } from './CareForm.jsx'
 import DeleteItemDialog from './DeleteItemDialog.jsx'
-import DemoLogin from './DemoLogin.jsx'
 import Icon from './Icon.jsx'
 import WashPlanner, { MoveItemDialog } from './WashPlanner.jsx'
 import { CompleteWashDialog, WashHistoryDialog, formatLastWash } from './WashHistoryDialogs.jsx'
 import { careSummary } from './care.js'
 import { deleteCatalogItem, editCatalogItem, getBasketItems, withCatalogData } from './catalogModel.js'
 import { COLOR_GROUPS, DEMO_ITEMS, colorGroupLabel, itemTypeLabel } from './data.js'
-import { changeDemoSession, readDemoSession } from './demoSession.js'
-import { loadWashPlan, saveWashPlan } from './planStorage.js'
-import { CatalogStorageConflict, loadSavedData, writeCurrentData } from './storage.js'
-import { collectWashItems, commitBatchCompletion, lastWashByItem, previewBatch } from './washHistory.js'
-import { makePlan, moveItem, reconcilePlan } from './washPlan.js'
+import { collectWashItems, lastWashByItem, prepareBatchCompletion, previewBatch } from './washHistory.js'
+import { makePlan, moveItem } from './washPlan.js'
 import classes from './App.module.css'
-
-const STORAGE_MESSAGES = {
-  conflict: 'Данные изменились в другой вкладке. Изменения этой вкладки не сохранены. Обновите страницу, чтобы загрузить актуальные данные.',
-  unavailable: 'Хранилище браузера недоступно. Изменения сохраняются только в памяти и будут потеряны после обновления или закрытия страницы.',
-  corrupted: 'Не удалось прочитать сохранение. Исходная запись не изменяется. Можно продолжить работу, но новые изменения будут потеряны после обновления или закрытия страницы.',
-}
-const SESSION_STORAGE_MESSAGE = 'Не удалось сохранить состояние демо-входа в браузере. Вход или выход действует на этой странице. После обновления состояние может вернуться к ранее сохранённому.'
-const PLAN_STORAGE_MESSAGES = {
-  unavailable: 'Не удалось сохранить или прочитать план. Изменения плана доступны до обновления страницы.',
-  corrupted: 'Не удалось прочитать сохранённый план. Можно составить новый план для этой вкладки. Исходная запись сохранится.',
-  blocked: 'Сохранённый план не загружен из-за ошибки чтения каталога. Новый план доступен в памяти.',
-}
-
-
-function loadWorkspace() {
-  const { data, storageState } = loadSavedData()
-  const { plan, planStorageState } = loadWashPlan()
-  const usePlan = storageState !== 'corrupted'
-  return {
-    model: { data, plan: usePlan ? reconcilePlan(plan, getBasketItems(data)) : null },
-    storageState,
-    planStorageState: usePlan ? planStorageState : 'blocked',
-    savedPlan: plan,
-  }
-}
 
 function ItemDetails({ item }) {
   return <Text className={classes.itemDetails}>{itemTypeLabel(item.type)} · {colorGroupLabel(item.colorGroup)}</Text>
@@ -77,13 +48,9 @@ function CatalogCard({ item, selected, lastWash, onAdd, onEdit, onDelete, headin
   )
 }
 
-export default function App() {
-  const [demoSession, setDemoSession] = useState(readDemoSession)
-  const [initial] = useState(loadWorkspace)
-  const [model, setModel] = useState(initial.model)
+export default function App({ workspace, onSignOut, sessionNotice, cloud }) {
+  const { model, busy, error, notice, reloadData, transact } = workspace
   const { data, plan } = model
-  const [storageState, setStorageState] = useState(initial.storageState)
-  const [planStorageState, setPlanStorageState] = useState(initial.planStorageState)
   const [filter, setFilter] = useState('all')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editItemId, setEditItemId] = useState(null)
@@ -96,33 +63,11 @@ export default function App() {
   const completionReview = useRef(null)
   const completionTrigger = useRef(null)
   const focusAfterCompletion = useRef(null)
-  const savedData = useRef(initial.model.data)
-  const savedPlan = useRef(initial.savedPlan)
   const planHeading = useRef(null)
   const cardHeadings = useRef(new Map())
   const catalogFallback = useRef(null)
   const deleteTrigger = useRef(null)
   const nextFocus = useRef(null)
-
-  useEffect(() => {
-    if (storageState !== 'available' || savedData.current === data) return
-    try {
-      writeCurrentData(data, savedData.current)
-      savedData.current = data
-    } catch (error) {
-      setStorageState(error instanceof CatalogStorageConflict ? 'conflict' : 'unavailable')
-    }
-  }, [data, storageState])
-
-  useEffect(() => {
-    if (planStorageState !== 'available' || !plan || savedPlan.current === plan || savedData.current !== data) return
-    try {
-      saveWashPlan(plan)
-      savedPlan.current = plan
-    } catch {
-      setPlanStorageState('unavailable')
-    }
-  }, [data, plan, planStorageState])
 
   useEffect(() => {
     if (deleteItemId !== null || nextFocus.current === null) return
@@ -138,11 +83,6 @@ export default function App() {
     return () => cancelAnimationFrame(frame)
   }, [deleteItemId])
 
-  const sessionMessage = demoSession.persisted ? null : SESSION_STORAGE_MESSAGE
-  if (!demoSession.signedIn) {
-    return <DemoLogin onSignIn={() => setDemoSession(changeDemoSession(true))} storageMessage={sessionMessage} />
-  }
-
   const lastWashes = lastWashByItem(data.history)
   const selectedIds = new Set(data.basketItemIds)
   const basketItems = getBasketItems(data)
@@ -150,19 +90,20 @@ export default function App() {
   const hasExamples = data.items.some((item) => DEMO_ITEMS.some((demo) => demo.id === item.id))
 
   function updateData(update) {
-    setModel((current) => withCatalogData(current, update(current.data)))
+    return transact((current) => ({ kind: 'saved', model: withCatalogData(current, update(current.data)) }))
   }
 
-  function addItem(values) {
+  async function addItem(values) {
     const item = { id: crypto.randomUUID(), ...values }
-    updateData((current) => ({ ...current, items: [...current.items, item] }))
+    const result = await updateData((current) => ({ ...current, items: [...current.items, item] }))
+    if (result.kind !== 'saved') return
     if (filter !== 'all' && filter !== item.colorGroup) setFilter('all')
     setIsFormOpen(false)
   }
 
-  function saveItemEdit(id, values) {
-    setModel((current) => editCatalogItem(current, id, values))
-    setEditItemId(null)
+  async function saveItemEdit(id, values) {
+    const result = await transact((current) => ({ kind: 'saved', model: editCatalogItem(current, id, values) }))
+    if (result.kind === 'saved') setEditItemId(null)
   }
 
   function addToBasket(id) {
@@ -188,53 +129,13 @@ export default function App() {
     setDeleteItemId(null)
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     const index = visibleItems.findIndex((item) => item.id === deleteItemId)
+    const result = await transact((current) => ({ kind: 'saved', model: deleteCatalogItem(current, deleteItemId) }))
+    if (result.kind !== 'saved') return
     nextFocus.current = { itemId: (visibleItems[index + 1] ?? visibleItems[index - 1])?.id }
     deleteTrigger.current = null
-    setModel((current) => deleteCatalogItem(current, deleteItemId))
     setDeleteItemId(null)
-  }
-
-  function signOut() {
-    setIsFormOpen(false)
-    setEditItemId(null)
-    setHistoryOpened(false)
-    setCollectionResult(null)
-    setConfirmation(null)
-    setCompletionStatus(null)
-    completionReview.current = null
-    completionTrigger.current = null
-    focusAfterCompletion.current = null
-    setMoveItemId(null)
-    setDeleteItemId(null)
-    nextFocus.current = null
-    deleteTrigger.current = null
-    setFilter('all')
-    setDemoSession(changeDemoSession(false))
-  }
-
-  function refreshWorkspaceForWrite() {
-    if (storageState !== 'available' || savedData.current !== data) return null
-
-    const latest = loadWorkspace()
-    if (latest.storageState !== 'available') return null
-
-    const catalogChanged = JSON.stringify(latest.model.data) !== JSON.stringify(savedData.current)
-    const planChanged = planStorageState === 'available' && latest.planStorageState === 'available'
-      && JSON.stringify(latest.savedPlan) !== JSON.stringify(savedPlan.current)
-    if (planStorageState === 'available' && latest.planStorageState !== 'available') {
-      setPlanStorageState(latest.planStorageState)
-    }
-    if (!catalogChanged && !planChanged) return model
-
-    const nextData = catalogChanged ? latest.model.data : data
-    const nextPlan = planChanged ? latest.savedPlan : plan
-    if (catalogChanged) savedData.current = nextData
-    if (planChanged) savedPlan.current = latest.savedPlan
-    const next = { data: nextData, plan: reconcilePlan(nextPlan, getBasketItems(nextData)) }
-    setModel(next)
-    return next
   }
 
   function openCompletion(batchId, event) {
@@ -266,24 +167,16 @@ export default function App() {
     })
   }
 
-  function confirmCompletion(event) {
-    if (!confirmation || event.detail > 1 || completionReview.current !== confirmation || confirmation.unavailable) return
+  async function confirmCompletion(event) {
+    const reviewed = confirmation
+    if (!reviewed || event.detail > 1 || completionReview.current !== reviewed || reviewed.unavailable) return
 
-    const current = refreshWorkspaceForWrite()
-    if (!current) {
-      const failed = { ...confirmation, message: 'Не удалось прочитать сохранённые данные. Партия и история не изменены.' }
-      completionReview.current = failed
-      setConfirmation(failed)
-      return
-    }
-    const result = commitBatchCompletion(current, confirmation.preview, {
-      id: confirmation.id,
+    const result = await transact((current) => prepareBatchCompletion(current, reviewed.preview, {
+      id: reviewed.id,
       completedAt: new Date().toISOString(),
-    }, (nextData) => writeCurrentData(nextData, current.data))
-
+    }), true)
+    if (completionReview.current !== reviewed || result.kind === 'busy' || result.kind === 'closed') return
     if (result.kind === 'completed') {
-      savedData.current = result.model.data
-      setModel(result.model)
       setCompletionStatus(`Стирка завершена. В историю добавлена партия. Вещей: ${result.entry.items.length}.`)
       closeCompletion(true)
       return
@@ -291,49 +184,47 @@ export default function App() {
 
     let next
     if (result.kind === 'changed') {
-      next = { ...confirmation, preview: result.preview, message: 'Партия изменилась. Проверьте актуальный состав и подтвердите ещё раз.' }
-    } else if (result.kind === 'storage-error') {
-      next = { ...confirmation, message: 'Не удалось сохранить завершение. Корзина и история не изменены. Попробуйте ещё раз.' }
+      next = { ...reviewed, preview: result.preview, message: 'Партия изменилась. Проверьте актуальный состав и подтвердите ещё раз.' }
+    } else if (result.kind === 'error') {
+      next = { ...reviewed, message: 'Не удалось подтвердить сохранение. Закройте окно и загрузите данные перед повтором.' }
     } else {
-      next = { ...confirmation, unavailable: true, message: 'Эта партия больше недоступна для завершения. Закройте окно и проверьте текущий план.' }
+      next = { ...reviewed, unavailable: true, message: 'Эта партия больше недоступна для завершения. Закройте окно и проверьте текущий план.' }
     }
     completionReview.current = next
     setConfirmation(next)
   }
 
-  function collectFromHistory(entryId) {
-    const current = refreshWorkspaceForWrite()
-    const entry = current?.data.history.find(({ id }) => id === entryId)
-    if (!entry) {
-      setCollectionResult({ entryId, error: 'Не удалось прочитать сохранённые данные. Корзина не изменена.' })
+  async function collectFromHistory(entryId) {
+    const result = await transact((current) => {
+      const entry = current.data.history.find(({ id }) => id === entryId)
+      return entry ? collectWashItems(current, entry) : { kind: 'missing' }
+    }, true)
+    if (result.kind === 'busy' || result.kind === 'closed') return
+    if (result.kind === 'error' || result.kind === 'missing') {
+      setCollectionResult({ entryId, error: 'Не удалось подтвердить повторный сбор. Загрузите данные перед повтором.' })
       return
     }
-
-    const { model: next, ...counts } = collectWashItems(current, entry)
-    if (next !== current) {
-      try {
-        writeCurrentData(next.data, current.data)
-      } catch {
-        setCollectionResult({ entryId, error: 'Не удалось сохранить повторный сбор. Корзина не изменена.' })
-        return
-      }
-      savedData.current = next.data
-      setModel(next)
-    }
-    setCollectionResult({ entryId, ...counts })
+    const { added, alreadySelected, missing } = result
+    setCollectionResult({ entryId, added, alreadySelected, missing })
   }
 
-  function generatePlan() {
-    setModel((current) => ({ ...current, plan: makePlan(getBasketItems(current.data)) }))
-    requestAnimationFrame(() => planHeading.current?.focus())
+  async function generatePlan() {
+    const result = await transact((current) => ({
+      kind: 'saved', model: { ...current, plan: makePlan(getBasketItems(current.data)) },
+    }))
+    if (result.kind === 'saved') requestAnimationFrame(() => planHeading.current?.focus())
   }
 
-  function applyMove(id, destination) {
-    const result = moveItem(plan, basketItems.find((item) => item.id === id), destination, crypto.randomUUID())
-    if (result.error) return result.error
-    setModel((current) => ({ ...current, plan: result.plan }))
-    setMoveItemId(null)
-    return null
+  async function applyMove(id, destination) {
+    const result = await transact((current) => {
+      const item = getBasketItems(current.data).find((candidate) => candidate.id === id)
+      const move = moveItem(current.plan, item, destination, crypto.randomUUID())
+      return move.error ? { kind: 'invalid', message: move.error }
+        : { kind: 'saved', model: { ...current, plan: move.plan } }
+    })
+    if (result.kind === 'saved') setMoveItemId(null)
+    if (result.kind === 'error') return 'Не удалось сохранить перенос. Загрузите данные перед повтором.'
+    return result.message
   }
 
   return (
@@ -350,13 +241,15 @@ export default function App() {
           <Button variant="filled" leftSection={<Icon name="plus" size={18} />} onClick={() => setIsFormOpen(true)}>Добавить вещь</Button>
           <Button leftSection={<Icon name="history" size={18} />}
             onClick={() => { setCollectionResult(null); setHistoryOpened(true) }}>История</Button>
-          <Button onClick={signOut}>Выйти</Button>
+          <Button onClick={onSignOut} disabled={busy}>Выйти</Button>
         </Group>
       </header>
 
-      {sessionMessage && <Alert className={classes.notice} data-tone="warning" role="alert">{sessionMessage}</Alert>}
-      {storageState !== 'available' && <Alert className={classes.notice} data-tone="warning" role="alert">{STORAGE_MESSAGES[storageState]}</Alert>}
-      {planStorageState !== 'available' && <Alert className={classes.notice} data-tone="warning" role="alert">{PLAN_STORAGE_MESSAGES[planStorageState]}</Alert>}
+      {(sessionNotice || notice) && <Alert className={classes.notice} data-tone="warning" role="alert">{sessionNotice || notice}</Alert>}
+      {busy && <Text size="sm" role="status">Сохранение…</Text>}
+      {error && <Alert className={classes.notice} data-tone="warning" role="alert">
+        <Group justify="space-between"><Text>{error}</Text><Button onClick={reloadData}>Загрузить данные</Button></Group>
+      </Alert>}
 
       {completionStatus && <Alert className={classes.notice} role="status">{completionStatus}</Alert>}
 
@@ -436,11 +329,13 @@ export default function App() {
         </div>
       </main>
 
-      <Text component="footer" className={classes.pageFooter}>Каталог, корзина, план и история хранятся в этом браузере.</Text>
+      <Text component="footer" className={classes.pageFooter}>
+        {cloud ? 'Каталог, корзина, план и история хранятся в вашем аккаунте.' : 'Каталог, корзина, план и история хранятся в этом браузере.'}
+      </Text>
       <AddItemDialog opened={isFormOpen} onSave={addItem} onCancel={() => setIsFormOpen(false)} />
       <EditItemDialog item={data.items.find((item) => item.id === editItemId)}
         onSave={saveItemEdit} onClose={() => setEditItemId(null)} />
-      <CompleteWashDialog confirmation={confirmation} onConfirm={confirmCompletion}
+      <CompleteWashDialog busy={busy} confirmation={confirmation} onConfirm={confirmCompletion}
         onCancel={() => closeCompletion()} onAfterClose={restoreCompletionFocus} />
       <WashHistoryDialog opened={historyOpened} records={data.history} result={collectionResult}
         onCollect={collectFromHistory} onClose={() => setHistoryOpened(false)} />

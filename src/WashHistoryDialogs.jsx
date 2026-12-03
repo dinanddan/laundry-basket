@@ -28,7 +28,7 @@ function ItemNames({ items }) {
   )
 }
 
-export function CompleteWashDialog({ confirmation, onCancel, onConfirm, onAfterClose }) {
+export function CompleteWashDialog({ busy, confirmation, onCancel, onConfirm, onAfterClose }) {
   const cancelRef = useRef(null)
   const signature = confirmation?.preview.signature
   useEffect(() => {
@@ -52,7 +52,7 @@ export function CompleteWashDialog({ confirmation, onCancel, onConfirm, onAfterC
           {confirmation.message && <Alert data-tone="warning" role="alert">{confirmation.message}</Alert>}
           <Group justify="flex-end" gap={8}>
             <Button ref={cancelRef} data-autofocus onClick={onCancel}>Отмена</Button>
-            <Button variant="filled" onClick={onConfirm} disabled={confirmation.unavailable}>Завершить стирку</Button>
+            <Button variant="filled" onClick={onConfirm} disabled={busy || confirmation.unavailable}>Завершить стирку</Button>
           </Group>
         </Stack>
       )}

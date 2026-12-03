@@ -2,3 +2,11 @@ node_modules/
 dist/
 work/
 *.local
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+playwright/.cache/
+supabase/.temp/
+supabase/.branches/

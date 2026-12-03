@@ -69,7 +69,7 @@ export function previewBatch(model, batchId) {
   return { ...preview, signature: JSON.stringify(preview) }
 }
 
-export function commitBatchCompletion(model, reviewed, event, write) {
+export function prepareBatchCompletion(model, reviewed, event) {
   const history = model.data.history ?? []
   if (history.some(({ id }) => id === event.id)) return { kind: 'duplicate' }
 
@@ -92,12 +92,18 @@ export function commitBatchCompletion(model, reviewed, event, write) {
     history: [entry, ...history],
   })
 
+  return { kind: 'completed', model: next, entry }
+}
+
+export function commitBatchCompletion(model, reviewed, event, write) {
+  const result = prepareBatchCompletion(model, reviewed, event)
+  if (result.kind !== 'completed') return result
   try {
-    write(next.data)
+    write(result.model.data)
   } catch (error) {
     return { kind: 'storage-error', error }
   }
-  return { kind: 'completed', model: next, entry }
+  return result
 }
 
 export function collectWashItems(model, entry) {
