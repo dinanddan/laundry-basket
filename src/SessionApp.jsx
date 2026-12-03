@@ -6,6 +6,7 @@ import DemoLogin from './DemoLogin.jsx'
 import { changeDemoSession, readDemoSession } from './demoSession.js'
 import { createCloudStore, createLocalStore } from './workspaceStore.js'
 import { useWorkspace } from './useWorkspace.js'
+import { publicSupabaseConfig } from './supabaseConfig.js'
 import classes from './App.module.css'
 
 const endpoint = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -14,11 +15,10 @@ const localMode = !endpoint && !publishableKey && (import.meta.env.DEV || import
 const client = createCloudClient()
 
 function createCloudClient() {
-  if (!endpoint || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey ?? '')) return null
   try {
-    const url = new URL(endpoint)
-    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
-    return createClient(url.origin, publishableKey, {
+    const config = publicSupabaseConfig(endpoint, publishableKey)
+    if (!config) return null
+    return createClient(config.endpoint, config.publishableKey, {
       auth: { storageKey: 'laundry-basket:auth:v2', detectSessionInUrl: false },
     })
   } catch {

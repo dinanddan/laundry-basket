@@ -18,9 +18,13 @@ function accounts() {
 }
 
 async function signIn(page, account) {
-  await page.getByLabel('Электронная почта', { exact: true }).fill(account.email)
-  await page.getByLabel('Пароль', { exact: true }).fill(account.password)
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  try {
+    await page.getByLabel('Электронная почта', { exact: true }).fill(account.email)
+    await page.getByLabel('Пароль', { exact: true }).fill(account.password)
+    await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  } catch {
+    throw new Error('Не удалось заполнить форму входа и отправить её.')
+  }
 }
 
 async function createItem(page, name, type, temperature) {
