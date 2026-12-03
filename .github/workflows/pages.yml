@@ -68,6 +68,8 @@ jobs:
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: verify
+    outputs:
+      url: ${{ steps.release.outputs.page_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -80,3 +82,31 @@ jobs:
       - name: Deploy verified artifact to GitHub Pages
         id: release
         uses: actions/deploy-pages@v4
+
+  verify_public:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      E2E_BASE_URL: ${{ needs.publish.outputs.url }}
+      E2E_REAL: '1'
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_E2E_EMAIL_A: ${{ secrets.SUPABASE_E2E_EMAIL_A }}
+      SUPABASE_E2E_PASSWORD_A: ${{ secrets.SUPABASE_E2E_PASSWORD_A }}
+      SUPABASE_E2E_EMAIL_B: ${{ secrets.SUPABASE_E2E_EMAIL_B }}
+      SUPABASE_E2E_PASSWORD_B: ${{ secrets.SUPABASE_E2E_PASSWORD_B }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Проверка опубликованной HTTPS-версии в чистом контексте
+        run: |
+          node -e "if (!process.env.E2E_BASE_URL?.startsWith('https://')) throw Error('Missing HTTPS Pages deployment URL')"
+          curl --retry 8 --retry-all-errors --retry-delay 4 --fail --silent --show-error --output /dev/null "$E2E_BASE_URL"
+          npm run test:browser
