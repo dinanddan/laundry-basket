@@ -1,0 +1,38 @@
+:root {
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--laundry-text);
+  background: var(--laundry-background);
+}
+strong { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+.laundry-mark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.875rem;
+  background: var(--laundry-primary);
+  color: white;
+}
+.care-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--laundry-border);
+  border-radius: 0.875rem;
+  background: var(--laundry-background);
+}
+.care-fields > div:first-child { overflow-wrap: anywhere; }
+.wrap-name { overflow-wrap: anywhere; }

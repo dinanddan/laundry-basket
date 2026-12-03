@@ -1,0 +1,12 @@
+.screen.screen {
+  max-width: 31.75rem;
+  padding: clamp(2rem, 12vh, 7rem) 1.5rem 2rem;
+}
+
+.brand { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; }
+.form { margin-top: 1.25rem; }
+.notice.notice { margin-top: 1rem; }
+
+@media (max-width: 47.999em) {
+  .screen.screen { padding-right: 1rem; padding-left: 1rem; }
+}

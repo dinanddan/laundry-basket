@@ -1,0 +1,14 @@
+.historyList, .itemNames { margin: 0; }
+.historyList { display: grid; gap: 0.75rem; padding: 0; list-style: none; }
+.entry.entry { padding: 0.875rem; border-color: var(--laundry-border); border-radius: 0.875rem; overflow-wrap: anywhere; }
+.parameters.parameters { color: var(--laundry-secondary); margin-top: 0.25rem; }
+.itemNames { display: grid; gap: 0.25rem; padding: 0 0 0 1.25rem; margin-top: 0.75rem; }
+.entry > button { margin-top: 0.75rem; }
+.result.result {
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  color: var(--laundry-info);
+  background: var(--laundry-info-soft);
+}
+.entry > [role="alert"] { margin-top: 0.75rem; }

@@ -1,0 +1,179 @@
+.app.app {
+  max-width: 79rem;
+  padding: 2rem 1.5rem;
+}
+
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 0.5rem 0 1.5rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--laundry-border);
+}
+
+.brand, .sectionHeading, .cardHead {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.brand > div { min-width: 0; }
+.headerActions { flex-shrink: 0; max-width: 100%; }
+.pageTitle.pageTitle { margin: 0 0 0.25rem; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.sectionTitle.sectionTitle { margin-bottom: 0.5rem; }
+.muted.muted { color: var(--laundry-secondary); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(20rem, 1fr); gap: 1.5rem; align-items: start; }
+.side { display: grid; gap: 1.5rem; min-width: 0; }
+.panel.panel {
+  min-width: 0;
+  background: var(--laundry-surface);
+  border: 1px solid var(--laundry-border);
+  border-radius: 1.25rem;
+  padding: 1.5rem;
+  box-shadow: 0 6px 20px rgba(36, 40, 35, 0.045);
+}
+
+.sectionIcon, .itemIcon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  color: var(--laundry-primary);
+  background: var(--laundry-soft);
+  border-radius: 0.75rem;
+}
+
+.sectionIcon { width: 2.25rem; height: 2.25rem; }
+.itemIcon { width: 2.5rem; height: 2.5rem; background: var(--laundry-background); }
+.itemIdentity, .basketDetails { min-width: 0; }
+.cardHead { align-items: flex-start; }
+.itemIdentity { flex: 1; }
+.demoNote.demoNote { margin-top: 1rem; font-size: 0.875rem; color: var(--laundry-secondary); }
+.filters.filters { margin: 1rem 0; }
+.filters .filterButton.filterButton { border-radius: 9999px; font-size: 0.875rem; }
+
+.itemGrid, .basketList, .plainList { margin: 0; padding: 0; list-style: none; }
+.itemGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.itemCell { display: flex; min-width: 0; }
+.itemCard.itemCard {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--laundry-border);
+  border-radius: 0.875rem;
+  background: var(--laundry-surface);
+  box-shadow: 0 2px 8px rgba(36, 40, 35, 0.04);
+  transition: border-color 120ms ease;
+}
+.itemCard.itemCard[data-selected] { border-color: var(--laundry-success); }
+.itemTitle.itemTitle { overflow-wrap: anywhere; }
+.itemTitle[tabindex]:focus { outline: 2px solid var(--laundry-primary); outline-offset: 3px; }
+.itemDetails.itemDetails { margin-top: 0.25rem; color: var(--laundry-secondary); font-size: 0.875rem; }
+.careLine {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  color: var(--laundry-secondary);
+  background: var(--laundry-subtle);
+  font-size: 0.875rem;
+}
+.careLine svg { flex: none; }
+.cardActions.cardActions { margin-top: auto; align-items: stretch; }
+.cardActions button, .removeButton.removeButton, .planItem button { font-size: 0.875rem; }
+
+.basketCount.basketCount {
+  min-width: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--laundry-soft);
+  color: var(--laundry-ink);
+  text-align: center;
+  font-weight: 600;
+}
+.basketList { margin: 0.75rem 0; }
+.basketItem, .planItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding: 0.75rem 0;
+}
+.basketItem > div, .planItem > div { flex: 1 1 8rem; min-width: 0; }
+.basketItem + .basketItem, .planItem + .planItem { border-top: 1px solid var(--laundry-border); }
+.emptyState {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  margin: 0.75rem 0;
+  border-radius: 0.75rem;
+  background: var(--laundry-background);
+  color: var(--laundry-secondary);
+}
+
+.planIntro.planIntro { margin: 0.75rem 0 1rem; }
+.batch, .planCategory { min-width: 0; padding: 0.875rem; border: 1px solid var(--laundry-border); border-radius: 0.875rem; }
+.batch { background: var(--laundry-background); }
+.planCategory { background: var(--laundry-surface); }
+.planCategory[data-group="unknown"], .planCategory[data-group="pending"] { background: var(--laundry-warning-soft); }
+.planCategory[data-group="unknown"] > h3, .planCategory[data-group="pending"] > h3 { color: var(--laundry-warning); }
+.planCategory[data-group="hand"] { background: var(--laundry-info-soft); }
+.planCategory[data-group="hand"] > h3 { color: var(--laundry-info); }
+.planCategory[data-group="prohibited"] { background: var(--laundry-danger-soft); }
+.planCategory[data-group="prohibited"] > h3 { color: var(--laundry-error); }
+.batchReason.batchReason { margin-top: 0.5rem; color: var(--laundry-secondary); }
+.temperature.temperature { padding: 0.375rem 0.625rem; border-radius: 0.625rem; background: var(--laundry-soft); color: var(--laundry-ink); }
+.planItem:last-child { padding-bottom: 0; }
+.notice.notice { margin-bottom: 1rem; }
+.pageFooter.pageFooter { margin-top: 1.5rem; font-size: 0.875rem; color: var(--laundry-secondary); }
+
+@media (max-width: 47.999em) {
+  .app.app { padding: 1.5rem 1rem; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .pageHeader { align-items: flex-start; gap: 1rem; padding-bottom: 1rem; }
+  .pageTitle.pageTitle { font-size: 1.875rem; }
+  .panel.panel { padding: 1rem; }
+}
+
+.deleteTrigger.deleteTrigger {
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--laundry-border);
+  color: var(--laundry-error);
+  background: var(--laundry-surface);
+  transition: background-color 120ms ease, border-color 120ms ease;
+  transform: none;
+}
+.deleteTrigger.deleteTrigger:hover {
+  background: var(--laundry-danger-soft);
+  border-color: var(--laundry-error);
+}
+.deleteTrigger.deleteTrigger:active {
+  background: var(--laundry-danger-soft-hover);
+  border-color: var(--laundry-error);
+  transform: none;
+}
+.deleteTrigger.deleteTrigger:focus-visible {
+  outline: 3px solid var(--laundry-primary);
+  outline-offset: 2px;
+}
+
+.lastWash.lastWash { color: var(--laundry-secondary); font-size: 0.875rem; }
+.batchComplete.batchComplete { margin-top: 0.875rem; }
