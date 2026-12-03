@@ -1,0 +1,80 @@
+name: Проверка и публикация
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laundry-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_BASE_PATH: /${{ github.event.repository.name }}/
+      FORCE_COLOR: 0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npx playwright install --with-deps chromium
+
+      - name: Smoke на изолированной имитации API для pull request
+        if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        run: |
+          npm run build:smoke
+          npm run test:browser
+
+      - name: Сборка для GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node -e "const e = process.env; if (!e.VITE_SUPABASE_URL?.startsWith('https://') || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(e.VITE_SUPABASE_PUBLISHABLE_KEY || '')) throw Error('Set public Supabase variables in GitHub Actions settings')"
+          npm run build
+
+      - name: Smoke проверенной сборки с двумя аккаунтами Supabase
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          E2E_REAL: '1'
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_E2E_EMAIL_A: ${{ secrets.SUPABASE_E2E_EMAIL_A }}
+          SUPABASE_E2E_PASSWORD_A: ${{ secrets.SUPABASE_E2E_PASSWORD_A }}
+          SUPABASE_E2E_EMAIL_B: ${{ secrets.SUPABASE_E2E_EMAIL_B }}
+          SUPABASE_E2E_PASSWORD_B: ${{ secrets.SUPABASE_E2E_PASSWORD_B }}
+        run: npm run test:browser
+
+      - name: Артефакт проверенной сборки
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - name: Deploy verified artifact to GitHub Pages
+        id: release
+        uses: actions/deploy-pages@v4
